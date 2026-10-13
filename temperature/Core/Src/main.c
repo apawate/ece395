@@ -63,10 +63,76 @@ static void MX_TIM2_Init(void);
 void delay_us(uint32_t us) {
    volatile uint32_t * cnt = &htim2.Instance->CNT;
    __HAL_TIM_SET_COUNTER(&htim2, us);
-   HAL_TIM_BASE_START(&htim2);
+   HAL_TIM_Base_Start(&htim2);
    while (*cnt != 0);
-   HAL_TIM_BASE_STOP(&htim2);
+   HAL_TIM_Base_Stop(&htim2);
 }
+
+void init_sens() {
+	HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_RESET); // set pin to low
+	delay_us(480); // keep it there so that the temperature sensor recognizes it
+	HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_SET); // put it in RX mode so that the temperature sensor can write
+	// possibly add some checking code here to make sure that temp sensor is initialized
+	delay_us(480);
+}
+
+void write_bit(int i) {
+	HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_RESET); // set pin to low to init write
+	delay_us(10); // release "within 15us"
+	if (i == 1) { // if we are writing a 1 to the sensor
+		HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_SET); // set pin to high
+	}
+	delay_us(60); // hold the current pin state for at least an additional 60 us to finish off the write cycle
+}
+
+int read_bit() { // occurs after we issue a command to the temperature sensor
+	HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_RESET); // set pin to low for at least 1 us to init read
+	delay_us(5); // release after "at least 1us" so we make it 5 to be safe
+    HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_SET); // release pin so that the sensor can write to it
+    return (HAL_GPIO_ReadPin(GPIOB, 7)); // read state of pin and return
+}
+
+void skip_rom() { // 1100 1100
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(1);
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(1); // should write 0xCC LSB-first to bypass any addressing since we only have one device on the wire
+}
+
+void conv_temp() { // 0100 0100
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(0);
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(0); // writes 0x44 to trigger storage of temperature data in scratchpad mem
+	HAL_Delay(750); // delay by 750 ms to allow 12 bits of temp data to get written
+}
+
+float read_temp() { // 1011 1110
+    write_bit(0);
+    write_bit(1);
+    write_bit(1);
+    write_bit(1);
+    write_bit(1);
+    write_bit(1);
+    write_bit(0);
+    write_bit(1); // writes 0xBE to trigger read
+    float result = 0;
+    float mul = 0.0625;
+    for (int i = 0; i < 11; i++) {
+    	result += read_bit() * mul;
+    	mul = mul * 2; // read eleven bits in order and turn them into a float
+    }
+    return result;
+}
+
 
 /* USER CODE END 0 */
 
@@ -78,7 +144,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-
+  float temperature = 0;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -112,12 +178,13 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	uint8_t On[16] = "111111111111\r\n";
-	for (int i = 0; i < 12; i++) {
-	    On[i] = HAL_GPIO_ReadPin(GPIOB, 7) + 48;
-	}
-	HAL_UART_Transmit(&hlpuart1, On, sizeof(On), 10);
-	HAL_Delay(1);
+	init_sens(); // reset
+	skip_rom();
+	conv_temp(); // send out temp conv signal
+	init_sens(); // reset again (hopefully this doesn't erase data)
+	skip_rom();
+	temperature = read_temp();
+	HAL_UART_Transmit(&hlpuart1, &temperature, sizeof(temperature), 10);
   }
   /* USER CODE END 3 */
 }
@@ -265,13 +332,21 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOA_CLK_ENABLE();
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET);
+
   /*Configure GPIO pin : PB7 */
   GPIO_InitStruct.Pin = GPIO_PIN_7;
-  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
+
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH; // initialize in open-drain mode
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* USER CODE END MX_GPIO_Init_2 */
 }
