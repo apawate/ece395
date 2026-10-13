@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include <stdio.h>
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -184,7 +185,9 @@ int main(void)
 	init_sens(); // reset again (hopefully this doesn't erase data)
 	skip_rom();
 	temperature = read_temp();
-	HAL_UART_Transmit(&hlpuart1, &temperature, sizeof(temperature), 10);
+	uint8_t msg[32];
+	int len = snprintf(msg, sizeof(msg), "Temp: %hu C\r\n", (uint16_t) temperature);
+	HAL_UART_Transmit(&hlpuart1, msg, sizeof(msg), 100);
   }
   /* USER CODE END 3 */
 }
@@ -290,7 +293,7 @@ static void MX_TIM2_Init(void)
 
   /* USER CODE END TIM2_Init 1 */
   htim2.Instance = TIM2;
-  htim2.Init.Prescaler = 100 - 1;
+  htim2.Init.Prescaler = 2 - 1;
   htim2.Init.CounterMode = TIM_COUNTERMODE_DOWN;
   htim2.Init.Period = 65535;
   htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
