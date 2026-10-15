@@ -86,12 +86,14 @@ void write_bit(int i) {
 		HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_SET); // set pin to high
 	}
 	delay_us(60); // hold the current pin state for at least an additional 60 us to finish off the write cycle
+	HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_SET); // set pin to high/input
 }
 
 int read_bit() { // occurs after we issue a command to the temperature sensor
 	HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_RESET); // set pin to low for at least 1 us to init read
 	delay_us(5); // release after "at least 1us" so we make it 5 to be safe
     HAL_GPIO_WritePin(GPIOB, 7, GPIO_PIN_SET); // release pin so that the sensor can write to it
+    delay_us(60); // make length of read at least 60 us
     return (HAL_GPIO_ReadPin(GPIOB, 7)); // read state of pin and return
 }
 
@@ -118,7 +120,7 @@ void conv_temp() { // 0100 0100
 	HAL_Delay(750); // delay by 750 ms to allow 12 bits of temp data to get written
 }
 
-float read_temp() { // 1011 1110
+uint16_t read_temp() { // 1011 1110
     write_bit(0);
     write_bit(1);
     write_bit(1);
@@ -129,7 +131,7 @@ float read_temp() { // 1011 1110
     write_bit(1); // writes 0xBE to trigger read
     float result = 0;
     float mul = 0.0625;
-    for (int i = 0; i < 11; i++) {
+    for (int i = 0; i < 16; i++) {
     	result += read_bit() * mul;
     	mul = mul * 2; // read eleven bits in order and turn them into a float
     }
@@ -147,7 +149,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  float temperature = 0;
+  uint16_t temperature = 0;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -156,7 +158,6 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-  HAL_TIM_Base_Start(&htim2);
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -181,22 +182,25 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	/*
 	init_sens(); // reset
 	skip_rom();
 	conv_temp(); // send out temp conv signal
 	init_sens(); // reset again (hopefully this doesn't erase data)
 	skip_rom();
 	temperature = read_temp();
-	uint8_t msg[32];
-	int len = snprintf(msg, sizeof(msg), "Temp: %hu C\r\n", (uint16_t) temperature);
-	*/
+	uint8_t msg[4];
+	msg[0] = ((temperature & 0xFF00) >> 8) + 48;
+	msg[1] = (temperature & 0x00FF) + 48;
+	msg[2] = '\r';
+	msg[3] = '\n';
+	/*
 	HAL_ADC_Start(&hadc);
 	uint32_t cond = HAL_ADC_GetValue(&hadc);
 	uint8_t msg[32];
 	int len = snprintf(msg, sizeof(msg), "Cond: %lu\r\n", (unsigned long) cond);
-	HAL_UART_Transmit(&hlpuart1, msg, sizeof(msg), 100);
 	HAL_ADC_Stop(&hadc);
+	*/
+	HAL_UART_Transmit(&hlpuart1, msg, sizeof(msg), 10);
   }
   /* USER CODE END 3 */
 }
