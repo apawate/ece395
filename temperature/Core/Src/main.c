@@ -65,34 +65,43 @@ static void MX_ADC_Init(void);
 
 void delay_us(uint16_t us) {
 	uint16_t start = (uint16_t)__HAL_TIM_GET_COUNTER(&htim2);
-	while (((uint16_t)__HAL_TIM_GET_COUNTER(&htim2) - start) < us);
+	while ((uint16_t)(((uint16_t)__HAL_TIM_GET_COUNTER(&htim2) - start)) < us);
 }
 
 void init_sens() {
-	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET); // set pin to low
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16); // set pin to low
 	delay_us(480); // keep it there so that the temperature sensor recognizes it
-	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET); // put it in RX mode so that the temperature sensor can write
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // put it in RX mode so that the temperature sensor can write
 	// possibly add some checking code here to make sure that temp sensor is initialized
 	delay_us(480);
+	__set_PRIMASK(pm);
 }
 
 void write_bit(int i) {
-	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET); // set pin to low to init write
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7) << 16; // set pin to low to init write
 	delay_us(10); // release "within 15us"
 	if (i == 1) { // if we are writing a 1 to the sensor // change all GPIO_PIN_7
-		HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET); // set pin to high
+		GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // set pin to high
 	}
 	delay_us(60); // hold the current pin state for at least an additional 60 us to finish off the write cycle
-	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET); // set pin to high/input
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // set pin to high/input
+	__set_PRIMASK(pm);
 }
 
 int read_bit() { // occurs after we issue a command to the temperature sensor
-	HAL_GPIO_WritePin(GPIOB,GPIO_PIN_7, GPIO_PIN_RESET); // set pin to low for at least 1 us to init read
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16); // set pin to low for at least 1 us to init read
 	delay_us(5); // release after "at least 1us" so we make it 5 to be safe
-	HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET); // release pin so that the sensor can write to it
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // release pin so that the sensor can write to it
     delay_us(5); // make length of read at least 60 us
-    int bit = HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_7);
+    int bit = ((GPIOB->IDR & GPIO_PIN_7) ? 1U : 0U);
     delay_us(60);
+	__set_PRIMASK(pm);
     return bit; // read state of pin and return
 }
 
@@ -119,7 +128,7 @@ void conv_temp() { // 0100 0100
 	HAL_Delay(750); // delay by 750 ms to allow 12 bits of temp data to get written
 }
 
-uint16_t read_temp() { // 1011 1110
+float read_temp() { // 1011 1110
     write_bit(0);
     write_bit(1);
     write_bit(1);
@@ -130,7 +139,7 @@ uint16_t read_temp() { // 1011 1110
     write_bit(1); // writes 0xBE to trigger read
     uint32_t result = 0;
     uint32_t mul = 625;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 12; i++) {
     	result += read_bit() * mul;
     	printf("%g\n", result);
     	mul = mul * 2; // read eleven bits in order and turn them into a float
@@ -149,7 +158,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  uint16_t temperature = 0;
+  float temperature = 0;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -172,7 +181,7 @@ int main(void)
   MX_TIM2_Init();
   MX_ADC_Init();
   /* USER CODE BEGIN 2 */
-
+  HAL_TIM_Base_Start(&htim2);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -188,18 +197,20 @@ int main(void)
 	init_sens(); // reset again (hopefully this doesn't erase data)
 	skip_rom();
 	temperature = read_temp();
+	/*
 	uint8_t msg[4];
 	msg[0] = ((temperature & 0xFF00) >> 8);
 	msg[1] = (temperature & 0x00FF);
 	msg[2] = '\r';
 	msg[3] = '\n';
+	*/
 	/*
 	HAL_ADC_Start(&hadc);
 	uint32_t val = HAL_ADC_GetValue(&hadc);
-	uint8_t msg[32];
-	int len = snprintf(msg, sizeof(msg), "%lu\r\n", (unsigned long) val);
-	HAL_ADC_Stop(&hadc);
 	*/
+	uint8_t msg[32];
+	int len = snprintf(msg, sizeof(msg), "%d\r\n", (int) temperature);
+	// HAL_ADC_Stop(&hadc);
 	HAL_UART_Transmit(&hlpuart1, msg, sizeof(msg), 10);
   }
   /* USER CODE END 3 */
@@ -412,7 +423,7 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET);
+  GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16);
 
   /*Configure GPIO pin : PB7 */
   GPIO_InitStruct.Pin = GPIO_PIN_7;
