@@ -137,14 +137,13 @@ float read_temp() { // 1011 1110
     write_bit(1);
     write_bit(0);
     write_bit(1); // writes 0xBE to trigger read
-    uint32_t result = 0;
-    uint32_t mul = 625;
+    float result = 0;
+    float mul = 0.0625;
     for (int i = 0; i < 12; i++) {
     	result += read_bit() * mul;
-    	printf("%g\n", result);
     	mul = mul * 2; // read eleven bits in order and turn them into a float
     }
-    return result; // gonna be a factor of 100 off
+    return result;
 }
 
 
@@ -208,7 +207,7 @@ int main(void)
 	HAL_ADC_Start(&hadc);
 	uint32_t val = HAL_ADC_GetValue(&hadc);
 	*/
-	uint8_t msg[32];
+	uint8_t msg[5];
 	int len = snprintf(msg, sizeof(msg), "%d\r\n", (int) temperature);
 	// HAL_ADC_Stop(&hadc);
 	HAL_UART_Transmit(&hlpuart1, msg, sizeof(msg), 10);
