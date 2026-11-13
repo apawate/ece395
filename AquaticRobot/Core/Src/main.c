@@ -22,7 +22,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -41,7 +41,11 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+ADC_HandleTypeDef hadc1;
+
 SPI_HandleTypeDef hspi1;
+
+TIM_HandleTypeDef htim3;
 
 USART_HandleTypeDef husart1;
 
@@ -54,12 +58,96 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_USART1_Init(void);
+static void MX_ADC1_Init(void);
+static void MX_TIM3_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void delay_us(uint16_t us) {
+	uint16_t start = (uint16_t)__HAL_TIM_GET_COUNTER(&htim3);
+	while ((uint16_t)(((uint16_t)__HAL_TIM_GET_COUNTER(&htim3) - start)) < us);
+}
+
+void init_sens() {
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16); // set pin to low
+	delay_us(480); // keep it there so that the temperature sensor recognizes it
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // put it in RX mode so that the temperature sensor can write
+	// possibly add some checking code here to make sure that temp sensor is initialized
+	delay_us(480);
+	__set_PRIMASK(pm);
+}
+void write_bit(int i) {
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7) << 16; // set pin to low to init write
+	delay_us(10); // release "within 15us"
+	if (i == 1) { // if we are writing a 1 to the sensor // change all GPIO_PIN_7
+		GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // set pin to high
+	}
+	delay_us(60); // hold the current pin state for at least an additional 60 us to finish off the write cycle
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // set pin to high/input
+	__set_PRIMASK(pm);
+}
+
+int read_bit() { // occurs after we issue a command to the temperature sensor
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16); // set pin to low for at least 1 us to init read
+	delay_us(5); // release after "at least 1us" so we make it 5 to be safe
+	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // release pin so that the sensor can write to it
+    delay_us(5); // make length of read at least 60 us
+    int bit = ((GPIOB->IDR & GPIO_PIN_7) ? 1U : 0U);
+    delay_us(60);
+	__set_PRIMASK(pm);
+    return bit; // read state of pin and return
+}
+
+void skip_rom() { // 1100 1100
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(1);
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(1); // should write 0xCC LSB-first to bypass any addressing since we only have one device on the wire
+}
+
+void conv_temp() { // 0100 0100
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(0);
+	write_bit(0);
+	write_bit(0);
+	write_bit(1);
+	write_bit(0); // writes 0x44 to trigger storage of temperature data in scratchpad mem
+	HAL_Delay(750); // delay by 750 ms to allow 12 bits of temp data to get written
+}
+
+float read_temp() { // 1011 1110
+    write_bit(0);
+    write_bit(1);
+    write_bit(1);
+    write_bit(1);
+    write_bit(1);
+    write_bit(1);
+    write_bit(0);
+    write_bit(1); // writes 0xBE to trigger read
+    float result = 0;
+    float mul = 0.0625;
+    for (int i = 0; i < 12; i++) {
+    	result += read_bit() * mul;
+    	mul = mul * 2; // read eleven bits in order and turn them into a float
+    }
+    return result;
+}
+
 
 /* USER CODE END 0 */
 
@@ -71,6 +159,8 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+	float temperature = 0;
+	int len = 0;
 
   /* USER CODE END 1 */
 
@@ -95,7 +185,11 @@ int main(void)
   MX_SPI1_Init();
   MX_USART1_Init();
   MX_FATFS_Init();
+  MX_ADC1_Init();
+  MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
+
+  HAL_TIM_Base_Start(&htim3);
 
   /* USER CODE END 2 */
 
@@ -104,8 +198,39 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-
     /* USER CODE BEGIN 3 */
+	  init_sens(); // reset
+	  	skip_rom();
+	  	conv_temp(); // send out temp conv signal
+	  	init_sens(); // reset again (hopefully this doesn't erase data)
+	  	skip_rom();
+	  	temperature = read_temp();
+	  	uint8_t msg[20]; // we can change the print length in snprintf, also 16 may be the max length of this data type
+	  	/*
+	  	uint8_t msg[4];
+	  	msg[0] = ((temperature & 0xFF00) >> 8);
+	  	msg[1] = (temperature & 0x00FF);
+	  	msg[2] = '\r';
+	  	msg[3] = '\n';
+	  	*/
+	  	HAL_ADC_Start(&hadc1);
+	  	for (int i = 0; i < 3; i++) { // number of analog sensors is 3 currently
+	  		HAL_ADC_PollForConversion(&hadc1, 1); // poll the adc
+	  		uint32_t val = HAL_ADC_GetValue(&hadc1);
+	  		if (i == 0) {
+	  			len = snprintf(msg, 12, "pH:\t%d\r\n", (int) val);
+	  		}
+	  		else if (i == 1) {
+	  			len = snprintf(msg, 13, "Tbd:\t%d\r\n", (int) val);
+	  		}
+	  		else {
+	  			len = snprintf(msg, 14, "Cond:\t%d\r\n", (int) val);
+	  		}
+	  		HAL_USART_Transmit(&husart1, msg, len, 10);
+	  	}
+	  	HAL_ADC_Stop(&hadc1);
+	  	len = snprintf(msg, 19, "Temp:\t%d.%02d\r\n", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
+	  	HAL_USART_Transmit(&husart1, msg, len, 10);
   }
   /* USER CODE END 3 */
 }
@@ -152,6 +277,58 @@ void SystemClock_Config(void)
 }
 
 /**
+  * @brief ADC1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_ADC1_Init(void)
+{
+
+  /* USER CODE BEGIN ADC1_Init 0 */
+
+  /* USER CODE END ADC1_Init 0 */
+
+  ADC_ChannelConfTypeDef sConfig = {0};
+
+  /* USER CODE BEGIN ADC1_Init 1 */
+
+  /* USER CODE END ADC1_Init 1 */
+
+  /** Configure the global features of the ADC (Clock, Resolution, Data Alignment and number of conversion)
+  */
+  hadc1.Instance = ADC1;
+  hadc1.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV2;
+  hadc1.Init.Resolution = ADC_RESOLUTION_12B;
+  hadc1.Init.ScanConvMode = DISABLE;
+  hadc1.Init.ContinuousConvMode = DISABLE;
+  hadc1.Init.DiscontinuousConvMode = DISABLE;
+  hadc1.Init.ExternalTrigConvEdge = ADC_EXTERNALTRIGCONVEDGE_NONE;
+  hadc1.Init.ExternalTrigConv = ADC_SOFTWARE_START;
+  hadc1.Init.DataAlign = ADC_DATAALIGN_RIGHT;
+  hadc1.Init.NbrOfConversion = 1;
+  hadc1.Init.DMAContinuousRequests = DISABLE;
+  hadc1.Init.EOCSelection = ADC_EOC_SINGLE_CONV;
+  if (HAL_ADC_Init(&hadc1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /** Configure for the selected ADC regular channel its corresponding rank in the sequencer and its sample time.
+  */
+  sConfig.Channel = ADC_CHANNEL_1;
+  sConfig.Rank = 1;
+  sConfig.SamplingTime = ADC_SAMPLETIME_3CYCLES;
+  if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN ADC1_Init 2 */
+
+  /* USER CODE END ADC1_Init 2 */
+
+}
+
+/**
   * @brief SPI1 Initialization Function
   * @param None
   * @retval None
@@ -186,6 +363,51 @@ static void MX_SPI1_Init(void)
   /* USER CODE BEGIN SPI1_Init 2 */
 
   /* USER CODE END SPI1_Init 2 */
+
+}
+
+/**
+  * @brief TIM3 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM3_Init(void)
+{
+
+  /* USER CODE BEGIN TIM3_Init 0 */
+
+  /* USER CODE END TIM3_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM3_Init 1 */
+
+  /* USER CODE END TIM3_Init 1 */
+  htim3.Instance = TIM3;
+  htim3.Init.Prescaler = 0;
+  htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim3.Init.Period = 65535;
+  htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim3.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim3, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim3, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM3_Init 2 */
+
+  /* USER CODE END TIM3_Init 2 */
 
 }
 
@@ -242,6 +464,12 @@ static void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, GPIO_PIN_SET);
 
+  /*Configure GPIO pin : PA0 */
+  GPIO_InitStruct.Pin = GPIO_PIN_0;
+  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
   /*Configure GPIO pin : SD_CS_Pin */
   GPIO_InitStruct.Pin = SD_CS_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
@@ -256,6 +484,10 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(SPI1_DET_GPIO_Port, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
+
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH; // initialize in open-drain mode
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* USER CODE END MX_GPIO_Init_2 */
 }
