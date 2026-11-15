@@ -339,11 +339,11 @@ int main(void)
 	  		else {
 	  			len = snprintf(msg + 19 + 12 + 13, 14, "Cond:\t%d\r\n", (int) val);
 	  		}
-	  		HAL_USART_Transmit(&husart1, msg, len, 10);
+	  		HAL_USART_Transmit(&husart1, msg, 58, 10);
 	  	}
 	HAL_ADC_Stop(&hadc1);
 	len = snprintf(msg, 19, "Temp:\t%d.%02d\t", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
-	HAL_USART_Transmit(&husart1, msg, len, 10);
+	HAL_USART_Transmit(&husart1, msg, 58, 10);
 
 	  fres = f_write(&fil, msg, 58, &bytesWrote);
 	  if(fres == FR_OK) {
