@@ -316,7 +316,7 @@ int main(void)
 	  	init_sens(); // reset again (hopefully this doesn't erase data)
 	  	skip_rom();
 	  	temperature = read_temp();
-	  	uint8_t msg[100]; // we can change the print length in snprintf, also 16 may be the max length of this data type
+	  	uint8_t msg[20]; // we can change the print length in snprintf, also 16 may be the max length of this data type
 	  	/*
 	  	uint8_t msg[4];
 	  	msg[0] = ((temperature & 0xFF00) >> 8);
@@ -330,13 +330,13 @@ int main(void)
 	  		HAL_ADC_PollForConversion(&hadc1, 1); // poll the adc
 	  		uint32_t val = HAL_ADC_GetValue(&hadc1);
 	  		if (i == 0) {
-	  			len = snprintf(msg + 19, 12, "pH:\t%d\t", (int) val);
+	  			len = snprintf(msg, 12, "pH:\t%d\r\n", (int) val);
 	  		}
 	  		else if (i == 1) {
-	  			len = snprintf(msg + 19 + 12, 13, "Tbd:\t%d\t", (int) val);
+	  			len = snprintf(msg, 13, "Tbd:\t%d\r\n", (int) val);
 	  		}
 	  		else {
-	  			len = snprintf(msg + 19 + 12 + 13, 14, "Cond:\t%d\r\n", (int) val);
+	  			len = snprintf(msg, 14, "Cond:\t%d\r\n", (int) val);
 	  		}
 	  		HAL_USART_Transmit(&husart1, msg, len, 10);
 	  		fres = f_write(&fil, msg, len, &bytesWrote);
@@ -347,7 +347,7 @@ int main(void)
 			  }
 	  	}
 	HAL_ADC_Stop(&hadc1);
-	len = snprintf(msg, 19, "Temp:\t%d.%02d\t", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
+	len = snprintf(msg, 19, "Temp:\t%d.%02d\r\n", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
 	HAL_USART_Transmit(&husart1, msg, len, 10);
 
 	  fres = f_write(&fil, msg, len, &bytesWrote);
