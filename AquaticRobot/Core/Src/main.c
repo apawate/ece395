@@ -296,6 +296,8 @@ int main(void)
 	return 1;
   }
 
+  uint8_t msg[100]; // we can change the print length in snprintf, also 16 may be the max length of this data type
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -316,7 +318,6 @@ int main(void)
 	  	init_sens(); // reset again (hopefully this doesn't erase data)
 	  	skip_rom();
 	  	temperature = read_temp();
-	  	uint8_t msg[100]; // we can change the print length in snprintf, also 16 may be the max length of this data type
 	  	/*
 	  	uint8_t msg[4];
 	  	msg[0] = ((temperature & 0xFF00) >> 8);
@@ -339,18 +340,12 @@ int main(void)
 	  			len = snprintf(msg + 19 + 12 + 13, 14, "Cond:\t%d\r\n", (int) val);
 	  		}
 	  		HAL_USART_Transmit(&husart1, msg, len, 10);
-	  		fres = f_write(&fil, msg, len, &bytesWrote);
-			  if(fres == FR_OK) {
-				myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
-			  } else {
-				myprintf("f_write error (%i)\r\n");
-			  }
 	  	}
 	HAL_ADC_Stop(&hadc1);
 	len = snprintf(msg, 19, "Temp:\t%d.%02d\t", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
 	HAL_USART_Transmit(&husart1, msg, len, 10);
 
-	  fres = f_write(&fil, msg, len, &bytesWrote);
+	  fres = f_write(&fil, msg, 58, &bytesWrote);
 	  if(fres == FR_OK) {
 		myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
 	  } else {
