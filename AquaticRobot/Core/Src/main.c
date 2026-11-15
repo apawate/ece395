@@ -284,6 +284,24 @@ int main(void)
   HAL_TIM_Base_Start(&htim3);
   SD_test();
 
+  FATFS FatFs; 	//Fatfs handle
+  FIL fil; 		//File handle
+  FRESULT fres; //Result after operations
+  UINT bytesWrote;
+
+  //Open the file system
+  fres = f_mount(&FatFs, "", 1); //1=mount now
+  if (fres != FR_OK) {
+	myprintf("f_mount error (%i)\r\n", fres);
+	return 1;
+  }
+
+  fres = f_open(&fil, "data.txt", FA_WRITE | FA_OPEN_ALWAYS | FA_CREATE_ALWAYS);
+  if(fres == FR_OK) {
+	myprintf("I was able to open 'data.txt' for writing\r\n");
+  } else {
+	myprintf("f_open error (%i)\r\n", fres);
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -306,6 +324,7 @@ int main(void)
 	  	msg[2] = '\r';
 	  	msg[3] = '\n';
 	  	*/
+
 	  	HAL_ADC_Start(&hadc1);
 	  	for (int i = 0; i < 3; i++) { // number of analog sensors is 3 currently
 	  		HAL_ADC_PollForConversion(&hadc1, 1); // poll the adc
@@ -320,11 +339,25 @@ int main(void)
 	  			len = snprintf(msg, 14, "Cond:\t%d\r\n", (int) val);
 	  		}
 	  		HAL_USART_Transmit(&husart1, msg, len, 10);
+	  		fres = f_write(&fil, msg, sizeof(msg), &bytesWrote);
+			  if(fres == FR_OK) {
+				myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
+			  } else {
+				myprintf("f_write error (%i)\r\n");
+			  }
 	  	}
-	  	HAL_ADC_Stop(&hadc1);
-	  	len = snprintf(msg, 19, "Temp:\t%d.%02d\r\n", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
-	  	HAL_USART_Transmit(&husart1, msg, len, 10);
+	HAL_ADC_Stop(&hadc1);
+	len = snprintf(msg, 19, "Temp:\t%d.%02d\r\n", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
+	HAL_USART_Transmit(&husart1, msg, len, 10);
+
+	  fres = f_write(&fil, msg, sizeof(msg), &bytesWrote);
+	  if(fres == FR_OK) {
+		myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
+	  } else {
+		myprintf("f_write error (%i)\r\n");
+	  }
   }
+  f_close(&fil);
   /* USER CODE END 3 */
 }
 
