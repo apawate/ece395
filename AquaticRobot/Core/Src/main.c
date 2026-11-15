@@ -296,12 +296,6 @@ int main(void)
 	return 1;
   }
 
-  fres = f_open(&fil, "data.txt", FA_WRITE | FA_OPEN_ALWAYS | FA_CREATE_ALWAYS);
-  if(fres == FR_OK) {
-	myprintf("I was able to open 'data.txt' for writing\r\n");
-  } else {
-	myprintf("f_open error (%i)\r\n", fres);
-  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -310,6 +304,12 @@ int main(void)
   {
     /* USER CODE END WHILE */
     /* USER CODE BEGIN 3 */
+	  fres = f_open(&fil, "data.txt", FA_WRITE | FA_OPEN_APPEND);
+	  if(fres == FR_OK) {
+		myprintf("I was able to open 'data.txt' for writing\r\n");
+	  } else {
+		myprintf("f_open error (%i)\r\n", fres);
+	  }
 	  init_sens(); // reset
 	  	skip_rom();
 	  	conv_temp(); // send out temp conv signal
@@ -339,7 +339,7 @@ int main(void)
 	  			len = snprintf(msg, 14, "Cond:\t%d\r\n", (int) val);
 	  		}
 	  		HAL_USART_Transmit(&husart1, msg, len, 10);
-	  		fres = f_write(&fil, msg, sizeof(msg), &bytesWrote);
+	  		fres = f_write(&fil, msg, len, &bytesWrote);
 			  if(fres == FR_OK) {
 				myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
 			  } else {
@@ -350,14 +350,15 @@ int main(void)
 	len = snprintf(msg, 19, "Temp:\t%d.%02d\r\n", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
 	HAL_USART_Transmit(&husart1, msg, len, 10);
 
-	  fres = f_write(&fil, msg, sizeof(msg), &bytesWrote);
+	  fres = f_write(&fil, msg, len, &bytesWrote);
 	  if(fres == FR_OK) {
 		myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
 	  } else {
 		myprintf("f_write error (%i)\r\n");
 	  }
+	  f_close(&fil);
+
   }
-  f_close(&fil);
   /* USER CODE END 3 */
 }
 
