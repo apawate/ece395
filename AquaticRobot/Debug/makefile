@@ -64,8 +64,8 @@ all: main-build
 main-build: AquaticRobot.elf secondary-outputs
 
 # Tool invocations
-AquaticRobot.elf AquaticRobot.map: $(OBJS) $(USER_OBJS) /Users/Mayacat/Desktop/ece395/AquaticRobot/STM32F401RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "AquaticRobot.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"/Users/Mayacat/Desktop/ece395/AquaticRobot/STM32F401RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="AquaticRobot.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+AquaticRobot.elf AquaticRobot.map: $(OBJS) $(USER_OBJS) C:\Users\agast\ece395\AquaticRobot\STM32F401RBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-gcc -o "AquaticRobot.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\agast\ece395\AquaticRobot\STM32F401RBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="AquaticRobot.map" -Wl,--gc-sections -static --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 
