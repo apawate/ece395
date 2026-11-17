@@ -76,9 +76,9 @@ void delay_us(uint16_t us) {
 void init_sens() {
 	uint32_t pm = __get_PRIMASK();
 	__disable_irq();
-	GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16); // set pin to low
+	GPIOA->BSRR = (((uint32_t) GPIO_PIN_0) << 16); // set pin to low
 	delay_us(480); // keep it there so that the temperature sensor recognizes it
-	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // put it in RX mode so that the temperature sensor can write
+	GPIOA->BSRR = ((uint32_t) GPIO_PIN_0); // put it in RX mode so that the temperature sensor can write
 	// possibly add some checking code here to make sure that temp sensor is initialized
 	delay_us(480);
 	__set_PRIMASK(pm);
@@ -86,24 +86,24 @@ void init_sens() {
 void write_bit(int i) {
 	uint32_t pm = __get_PRIMASK();
 	__disable_irq();
-	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7) << 16; // set pin to low to init write
+	GPIOA->BSRR = ((uint32_t) GPIO_PIN_0) << 16; // set pin to low to init write
 	delay_us(10); // release "within 15us"
-	if (i == 1) { // if we are writing a 1 to the sensor // change all GPIO_PIN_7
-		GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // set pin to high
+	if (i == 1) { // if we are writing a 1 to the sensor
+		GPIOA->BSRR = ((uint32_t) GPIO_PIN_0); // set pin to high
 	}
 	delay_us(60); // hold the current pin state for at least an additional 60 us to finish off the write cycle
-	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // set pin to high/input
+	GPIOA->BSRR = ((uint32_t) GPIO_PIN_0); // set pin to high/input
 	__set_PRIMASK(pm);
 }
 
 int read_bit() { // occurs after we issue a command to the temperature sensor
 	uint32_t pm = __get_PRIMASK();
 	__disable_irq();
-	GPIOB->BSRR = (((uint32_t) GPIO_PIN_7) << 16); // set pin to low for at least 1 us to init read
+	GPIOA->BSRR = (((uint32_t) GPIO_PIN_0) << 16); // set pin to low for at least 1 us to init read
 	delay_us(5); // release after "at least 1us" so we make it 5 to be safe
-	GPIOB->BSRR = ((uint32_t) GPIO_PIN_7); // release pin so that the sensor can write to it
+	GPIOA->BSRR = ((uint32_t) GPIO_PIN_0); // release pin so that the sensor can write to it
     delay_us(5); // make length of read at least 60 us
-    int bit = ((GPIOB->IDR & GPIO_PIN_7) ? 1U : 0U);
+    int bit = ((GPIOA->IDR & GPIO_PIN_0) ? 1U : 0U);
     delay_us(60);
 	__set_PRIMASK(pm);
     return bit; // read state of pin and return
@@ -290,11 +290,13 @@ int main(void)
   UINT bytesWrote;
 
   //Open the file system
+  /*
   fres = f_mount(&FatFs, "", 1); //1=mount now
   if (fres != FR_OK) {
 	myprintf("f_mount error (%i)\r\n", fres);
 	return 1;
   }
+  */
 
   uint8_t msg[100]; // we can change the print length in snprintf, also 16 may be the max length of this data type
 
@@ -305,13 +307,16 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
+
     /* USER CODE BEGIN 3 */
+	  /*
 	  fres = f_open(&fil, "data.txt", FA_WRITE | FA_OPEN_APPEND);
 	  if(fres == FR_OK) {
 		myprintf("I was able to open 'data.txt' for writing\r\n");
 	  } else {
 		myprintf("f_open error (%i)\r\n", fres);
 	  }
+	  */
 	  init_sens(); // reset
 	  	skip_rom();
 	  	conv_temp(); // send out temp conv signal
@@ -344,7 +349,7 @@ int main(void)
 	HAL_ADC_Stop(&hadc1);
 	len = snprintf(msg, 19, "Temp:\t%d.%02d\t", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
 	HAL_USART_Transmit(&husart1, msg, 58, 10);
-
+/*
 	  fres = f_write(&fil, msg, 58, &bytesWrote);
 	  if(fres == FR_OK) {
 		myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
@@ -352,6 +357,7 @@ int main(void)
 		myprintf("f_write error (%i)\r\n");
 	  }
 	  f_close(&fil);
+	  */
 
   }
   /* USER CODE END 3 */
@@ -507,7 +513,7 @@ static void MX_TIM3_Init(void)
 
   /* USER CODE END TIM3_Init 1 */
   htim3.Instance = TIM3;
-  htim3.Init.Prescaler = 0;
+  htim3.Init.Prescaler = 16-1;
   htim3.Init.CounterMode = TIM_COUNTERMODE_UP;
   htim3.Init.Period = 65535;
   htim3.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
@@ -584,12 +590,16 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_0, GPIO_PIN_RESET);
+
+  /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(SD_CS_GPIO_Port, SD_CS_Pin, GPIO_PIN_SET);
 
   /*Configure GPIO pin : PA0 */
   GPIO_InitStruct.Pin = GPIO_PIN_0;
-  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pin : SD_CS_Pin */
@@ -606,10 +616,10 @@ static void MX_GPIO_Init(void)
   HAL_GPIO_Init(SPI1_DET_GPIO_Port, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
-
+  GPIO_InitStruct.Pin = GPIO_PIN_0;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_HIGH; // initialize in open-drain mode
-  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+  HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /* USER CODE END MX_GPIO_Init_2 */
 }
