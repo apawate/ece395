@@ -162,6 +162,19 @@ void myprintf(const char *fmt, ...) {
 
 }
 
+static uint32_t adcRead(uint32_t channel) {
+	ADC_ChannelConfTypeDef cfg = {0}; // initialize channel struct
+	cfg.Channel = channel;
+	cfg.Rank = 1;
+	cfg.SamplingTime = ADC_SAMPLETIME_84CYCLES;
+	HAL_ADC_ConfigChannel(&hadc1, &cfg);
+	HAL_ADC_Start(&hadc1);
+	HAL_ADC_PollForConversion(&hadc1, 10);
+	uint32_t val = (uint32_t) HAL_ADC_GetValue(&hadc1);
+	HAL_ADC_Stop(&hadc1);
+	return val;
+}
+
 int SD_test() {
 	  HAL_Delay(1000); //delay to let the SD card settle
 
@@ -290,14 +303,12 @@ int main(void)
   UINT bytesWrote;
 
   //Open the file system
-  /*
   fres = f_mount(&FatFs, "", 1); //1=mount now
   if (fres != FR_OK) {
 	myprintf("f_mount error (%i)\r\n", fres);
 	return 1;
   }
-  */
-
+  uint32_t channels[3] = {ADC_CHANNEL_1, ADC_CHANNEL_2, ADC_CHANNEL_3};
   uint8_t msg[100]; // we can change the print length in snprintf, also 16 may be the max length of this data type
 
   /* USER CODE END 2 */
@@ -309,14 +320,12 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  /*
 	  fres = f_open(&fil, "data.txt", FA_WRITE | FA_OPEN_APPEND);
 	  if(fres == FR_OK) {
 		myprintf("I was able to open 'data.txt' for writing\r\n");
 	  } else {
 		myprintf("f_open error (%i)\r\n", fres);
 	  }
-	  */
 	  init_sens(); // reset
 	  	skip_rom();
 	  	conv_temp(); // send out temp conv signal
@@ -334,22 +343,20 @@ int main(void)
 	  	HAL_ADC_Start(&hadc1);
 	  	for (int i = 0; i < 3; i++) { // number of analog sensors is 3 currently
 	  		HAL_ADC_PollForConversion(&hadc1, 1); // poll the adc
-	  		uint32_t val = HAL_ADC_GetValue(&hadc1);
+	  		uint32_t val = adcRead(channels[i]);
 	  		if (i == 0) {
-	  			len = snprintf(msg + 19, 12, "pH:\t%d\t", (int) val);
+	  			len = snprintf(msg + 9, 3, "%d,", (int) val);
 	  		}
 	  		else if (i == 1) {
-	  			len = snprintf(msg + 19 + 12, 13, "Tbd:\t%d\t", (int) val);
+	  			len = snprintf(msg + 9 + 3, 3, "%d,", (int) val);
 	  		}
 	  		else {
-	  			len = snprintf(msg + 19 + 12 + 13, 14, "Cond:\t%d\r\n", (int) val);
+	  			len = snprintf(msg + 9 + 3 + 3, 7, "%d\r\n", (int) val);
 	  		}
-	  		HAL_USART_Transmit(&husart1, msg, 58, 10);
 	  	}
 	HAL_ADC_Stop(&hadc1);
-	len = snprintf(msg, 19, "Temp:\t%d.%02d\t", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
-	HAL_USART_Transmit(&husart1, msg, 58, 10);
-/*
+	len = snprintf(msg, 9, "%d.%02d,", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
+	HAL_USART_Transmit(&husart1, msg, 22, 10);
 	  fres = f_write(&fil, msg, 58, &bytesWrote);
 	  if(fres == FR_OK) {
 		myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
@@ -357,7 +364,6 @@ int main(void)
 		myprintf("f_write error (%i)\r\n");
 	  }
 	  f_close(&fil);
-	  */
 
   }
   /* USER CODE END 3 */
@@ -425,7 +431,7 @@ static void MX_ADC1_Init(void)
   /** Configure the global features of the ADC (Clock, Resolution, Data Alignment and number of conversion)
   */
   hadc1.Instance = ADC1;
-  hadc1.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV2;
+  hadc1.Init.ClockPrescaler = ADC_CLOCK_SYNC_PCLK_DIV8;
   hadc1.Init.Resolution = ADC_RESOLUTION_12B;
   hadc1.Init.ScanConvMode = DISABLE;
   hadc1.Init.ContinuousConvMode = DISABLE;
@@ -445,7 +451,7 @@ static void MX_ADC1_Init(void)
   */
   sConfig.Channel = ADC_CHANNEL_1;
   sConfig.Rank = 1;
-  sConfig.SamplingTime = ADC_SAMPLETIME_3CYCLES;
+  sConfig.SamplingTime = ADC_SAMPLETIME_84CYCLES;
   if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)
   {
     Error_Handler();
