@@ -321,9 +321,7 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 	  fres = f_open(&fil, "data.txt", FA_WRITE | FA_OPEN_APPEND);
-	  if(fres == FR_OK) {
-		myprintf("I was able to open 'data.txt' for writing\r\n");
-	  } else {
+	  if(fres != FR_OK) {
 		myprintf("f_open error (%i)\r\n", fres);
 	  }
 	  init_sens(); // reset
@@ -345,22 +343,20 @@ int main(void)
 	  		HAL_ADC_PollForConversion(&hadc1, 1); // poll the adc
 	  		uint32_t val = adcRead(channels[i]);
 	  		if (i == 0) {
-	  			len = snprintf(msg + 9, 3, "%d,", (int) val);
+	  			len = snprintf(msg + 7, 6, "%d,", (int) val);
 	  		}
 	  		else if (i == 1) {
-	  			len = snprintf(msg + 9 + 3, 3, "%d,", (int) val);
+	  			len = snprintf(msg + 7 + 6, 6, "%d,", (int) val);
 	  		}
 	  		else {
-	  			len = snprintf(msg + 9 + 3 + 3, 7, "%d\r\n", (int) val);
+	  			len = snprintf(msg + 7 + 6 + 6, 8, "%d\r\n", (int) val);
 	  		}
 	  	}
 	HAL_ADC_Stop(&hadc1);
-	len = snprintf(msg, 9, "%d.%02d,", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
-	HAL_USART_Transmit(&husart1, msg, 22, 10);
-	  fres = f_write(&fil, msg, 58, &bytesWrote);
-	  if(fres == FR_OK) {
-		myprintf("Wrote %i bytes to 'data.txt'!\r\n", bytesWrote);
-	  } else {
+	len = snprintf(msg, 7, "%d.%02d,", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
+	HAL_USART_Transmit(&husart1, msg, 25, 10);
+	  fres = f_write(&fil, msg, 25, &bytesWrote);
+	  if(fres != FR_OK) {
 		myprintf("f_write error (%i)\r\n");
 	  }
 	  f_close(&fil);

@@ -9,10 +9,10 @@
 ../Core/Src/main.c:165:17:adcRead	40	static
 ../Core/Src/main.c:178:5:SD_test	1200	static
 ../Core/Src/main.c:263:5:main	1272	static
-../Core/Src/main.c:376:6:SystemClock_Config	88	static
-../Core/Src/main.c:418:13:MX_ADC1_Init	24	static
-../Core/Src/main.c:470:13:MX_SPI1_Init	8	static
-../Core/Src/main.c:508:13:MX_TIM3_Init	32	static
-../Core/Src/main.c:553:13:MX_USART1_Init	8	static
-../Core/Src/main.c:587:13:MX_GPIO_Init	40	static
-../Core/Src/main.c:641:6:Error_Handler	4	static,ignoring_inline_asm
+../Core/Src/main.c:372:6:SystemClock_Config	88	static
+../Core/Src/main.c:414:13:MX_ADC1_Init	24	static
+../Core/Src/main.c:466:13:MX_SPI1_Init	8	static
+../Core/Src/main.c:504:13:MX_TIM3_Init	32	static
+../Core/Src/main.c:549:13:MX_USART1_Init	8	static
+../Core/Src/main.c:583:13:MX_GPIO_Init	40	static
+../Core/Src/main.c:637:6:Error_Handler	4	static,ignoring_inline_asm
