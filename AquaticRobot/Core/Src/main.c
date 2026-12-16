@@ -175,6 +175,42 @@ static uint32_t adcRead(uint32_t channel) {
 	return val;
 }
 
+float get_turbidity(uint32_t adc_value)
+{
+    float voltage = adc_value * (3.3f / 4095.0f);
+    float V = voltage * (5.0f / 3.3f);
+
+    float ntu = -148.66f * V * V * V
+                + 1788.1f * V * V
+                - 7768.8f * V
+                + 12097.0f
+                - 1115.355342792789f;
+
+    return (ntu < 0.0f) ? 0.0f : ntu;
+}
+
+float get_pH(uint32_t adc_val)
+{
+    float voltage = 2.0f * adc_val / 4095.0f * 3.3f;
+
+    return 3.5f * voltage - 0.5025641025641017f;
+}
+
+float get_TDS(uint32_t adc_value, float temperature)
+{
+    float K = 1.0f;
+
+    float V = adc_value * (3.3f / 4095.0f);
+
+    float EC = K * (133.42f * V * V * V
+                  - 255.86f * V * V
+                  + 857.39f * V);
+
+    float EC25 = EC / (1.0f + 0.02f * (temperature - 25.0f));
+
+    return EC25 * 0.5f;
+}
+
 int SD_test() {
 	  HAL_Delay(1000); //delay to let the SD card settle
 
@@ -342,14 +378,18 @@ int main(void)
 	  	for (int i = 0; i < 3; i++) { // number of analog sensors is 3 currently
 	  		HAL_ADC_PollForConversion(&hadc1, 1); // poll the adc
 	  		uint32_t val = adcRead(channels[i]);
+	  		float newval = 0;
 	  		if (i == 0) {
-	  			len = snprintf(msg + 7, 6, "%d,", (int) val);
+	  			newval = get_pH(val);
+	  			len = snprintf(msg + 7, 6, "%.3f,", newval);
 	  		}
 	  		else if (i == 1) {
-	  			len = snprintf(msg + 7 + 6, 6, "%d,", (int) val);
+	  			newval = get_TDS(val, temperature);
+	  			len = snprintf(msg + 7 + 6, 6, "%.3f,", newval);
 	  		}
 	  		else {
-	  			len = snprintf(msg + 7 + 6 + 6, 8, "%d\r\n", (int) val);
+	  			newval = get_turbidity(val);
+	  			len = snprintf(msg + 7 + 6 + 6, 8, "%.3f\r\n", newval);
 	  		}
 	  	}
 	HAL_ADC_Stop(&hadc1);
