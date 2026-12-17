@@ -381,21 +381,28 @@ int main(void)
 	  		float newval = 0;
 	  		if (i == 0) {
 	  			newval = get_pH(val);
-	  			len = snprintf(msg + 7, 6, "%.3f,", newval);
+	  			char str[100] = "pH: %.3f\t";
+	  			len = snprintf(msg, 100,str, newval);
+	  			HAL_USART_Transmit(&husart1, msg, len, 10);
+
 	  		}
 	  		else if (i == 1) {
 	  			newval = get_TDS(val, temperature);
-	  			len = snprintf(msg + 7 + 6, 6, "%.3f,", newval);
+	  			char str[100] = "TDS: %.3f\t";
+	  			len = snprintf(msg, 100, str, newval);
+	  			HAL_USART_Transmit(&husart1, msg, len, 10);
 	  		}
 	  		else {
 	  			newval = get_turbidity(val);
-	  			len = snprintf(msg + 7 + 6 + 6, 8, "%.3f\r\n", newval);
+	  			char str[100] = "Turbidity: %.3f\r\n";
+	  			len = snprintf(msg, 100, str, newval);
+	  			HAL_USART_Transmit(&husart1, msg, len, 10);
 	  		}
 	  	}
 	HAL_ADC_Stop(&hadc1);
-	len = snprintf(msg, 7, "%d.%02d,", (int) temperature, (int) (((temperature - (int) temperature)) * 100));
-	HAL_USART_Transmit(&husart1, msg, 25, 10);
-	  fres = f_write(&fil, msg, 25, &bytesWrote);
+	len = snprintf(msg, 100, "Temp: %.3f\t", temperature);
+	HAL_USART_Transmit(&husart1, msg, len, 10);
+	  fres = f_write(&fil, msg, 30, &bytesWrote);
 	  if(fres != FR_OK) {
 		myprintf("f_write error (%i)\r\n");
 	  }
